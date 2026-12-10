@@ -11,11 +11,13 @@ import {
 } from "./validation.js";
 import type {
   BinaryAsset,
+  HighTexManifest,
+  ImportedHighTex,
   ImportedHighTexV2,
   ImportValidationOptions,
 } from "./types.js";
 
-export const IMPORTER_VERSION = "0.2.0";
+export const IMPORTER_VERSION = "0.3.0";
 const chapterName = (name: string) =>
   name === "id" ? "abstract" : name === "en" ? "abstract-en" : name;
 const front = ["abstract", "abstract-en", "foreword", "presentation"];
@@ -45,6 +47,21 @@ export function parseHighTexV2(
   input: Uint8Array | ArrayBuffer,
   options: ImportValidationOptions = {},
 ): ImportedHighTexV2 {
+  return parseArchive(input, options, (value) => readManifest(value, true));
+}
+
+export function parseHighTex(
+  input: Uint8Array | ArrayBuffer,
+  options: ImportValidationOptions = {},
+): ImportedHighTex {
+  return parseArchive(input, options, readManifest);
+}
+
+function parseArchive<T extends HighTexManifest>(
+  input: Uint8Array | ArrayBuffer,
+  options: ImportValidationOptions,
+  parseManifest: (value: unknown) => T,
+): Omit<ImportedHighTex, "manifest"> & { manifest: T } {
   const limits = getLimits(options);
   const bytes =
     input instanceof Uint8Array
@@ -54,9 +71,9 @@ export function parseHighTexV2(
         : fail("invalid_archive", "Expected Uint8Array or ArrayBuffer");
   const entries = readArchive(bytes, limits);
   const json = createJsonReader(entries, limits);
-  let manifest;
+  let manifest: T;
   try {
-    manifest = readManifest(json("manifest.json"));
+    manifest = parseManifest(json("manifest.json"));
   } catch (error) {
     if (error instanceof HighTexImportError && error.code === "invalid_content")
       fail("invalid_manifest", error.message, error.path);

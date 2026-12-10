@@ -1,17 +1,17 @@
 # @hightex/importer
 
-Parse and validate **HighTex v2 archives containing JSON chapters** for server validation pipelines. The library accepts bytes and returns a document model. It does not write to a database, open an editor, read a user's profile, or create Blob objects.
+Parse and validate **HighTex v2 and v3 archives containing JSON chapters** for server validation pipelines. The library accepts bytes and returns a document model. It does not write to a database, open an editor, read a user's profile, or create Blob objects.
 
 The package provides ESM JavaScript and TypeScript declarations for Node.js 20+, Bun, and browser bundlers. Its only runtime dependency is `fflate`. The manifest sets `publishConfig.access` to `public` for publishing the scoped package to npm.
 
 ## Usage
 
 ```js
-import { parseHighTexV2, HighTexImportError } from "@hightex/importer";
+import { parseHighTex, HighTexImportError } from "@hightex/importer";
 
 try {
-  const model = parseHighTexV2(bytes); // Uint8Array, Buffer, or ArrayBuffer
-  // Pass this model directly to @hightex/scanner's createScanContext(model).
+  const model = parseHighTex(bytes); // Uint8Array, Buffer, or ArrayBuffer
+  // model.manifest.schema_version distinguishes the archive version.
 } catch (error) {
   if (error instanceof HighTexImportError) {
     console.log(JSON.stringify(error)); // { code, message, path? }
@@ -23,7 +23,9 @@ In a browser, read a file with `new Uint8Array(await file.arrayBuffer())`. A Nod
 
 ## Archive format
 
-- The manifest must declare `schema_version: 2` or the historical alias `version: 2`. If both fields exist, both must equal `2`. Missing versions, v1, and conflicting declarations are rejected.
+- `parseHighTex` accepts `schema_version` or `version` equal to `2` or `3`. When both exist, they must match. Missing versions, v1, and conflicting declarations are rejected.
+- Schema v3 requires `document.category` as a positive numeric ID string and a `document.categoryFormat` object with `resourceVersion` and a lowercase SHA-256 `digest`. This metadata records the last applied HXC and is available through `model.manifest.document` after discriminating on `schema_version`. Hosts resolve the actual category package.
+- Use `parseHighTexV2` when a caller explicitly needs the existing v2-only contract.
 - `format` must be `json`; a missing format defaults to JSON. The unimplemented `ht` format is rejected.
 - `manifest.document.id` must be a nonempty string. Optional titles, keywords, category, and profile fields are validated when present.
 - `manifest.json` must be at the root or inside one consistent wrapping folder containing all archive files. Multiple manifests and ambiguous paths are rejected.
@@ -40,7 +42,7 @@ The returned model contains `importerVersion`, `manifest`, `document`, `chapters
 Custom nodes and marks are preserved when structurally valid. Restrict extensions explicitly when the server requires an allowlist:
 
 ```js
-const model = parseHighTexV2(bytes, {
+const model = parseHighTex(bytes, {
   allowedNodes: ["doc", "paragraph", "text", "hardBreak"],
   allowedMarks: ["bold", "italic"],
   maxArchiveBytes: 16 * 1024 * 1024,
@@ -97,7 +99,7 @@ npm run release:version -- preminor --preid=beta
 
 The command runs typecheck and tests first, bumps `package.json` and any existing npm lockfile, synchronizes `IMPORTER_VERSION`, then rebuilds `dist`. It uses npm's `preversion` and `version` hooks. Keep lifecycle scripts enabled. Bun, pnpm, and Yarn lockfiles require a separate update with their own package manager.
 
-The command prepares files locally without publishing, creating a Git commit/tag, or pushing. If a post-bump build fails, fix the error and run `npm run build` before packing. The schema version remains `2`; changing the library version does not change the archive format. See [npm's version lifecycle](https://docs.npmjs.com/cli/v11/commands/npm-version/).
+The command prepares files locally without publishing, creating a Git commit/tag, or pushing. If a post-bump build fails, fix the error and run `npm run build` before packing. The library release version identifies the parser. The supported archive versions are declared by its reader contract. See [npm's version lifecycle](https://docs.npmjs.com/cli/v11/commands/npm-version/).
 
 Inspect and package the build:
 

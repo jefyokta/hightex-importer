@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { strToU8, Zip, ZipDeflate, zipSync } from "fflate";
 import {
   HighTexImportError,
+  parseHighTex,
   parseHighTexV2,
   type ImportErrorCode,
 } from "../src/index.js";
@@ -411,4 +412,31 @@ describe("HighTex v2 archive validation", () => {
     expect(result.references["__proto__"]).toBe("bib");
     expect(Object.getPrototypeOf(result.images)).toBeNull();
   });
+});
+
+
+test("reads a v3 revision and keeps v2 compatibility through the same reader", () => {
+  const revision = { resourceVersion: "2.1.0", digest: "a".repeat(64) };
+  const v3 = {
+    ...manifest,
+    schema_version: 3,
+    version: 3,
+    document: { ...manifest.document, categoryFormat: revision },
+  };
+  const zip = (value: unknown) => archive({ ...base(), "manifest.json": encode(value) });
+
+  const parsed = parseHighTex(zip(v3));
+  expect(parsed.manifest.schema_version).toBe(3);
+  if (parsed.manifest.schema_version !== 3) throw Error("Expected v3");
+  expect(parsed.manifest.document.categoryFormat).toEqual(revision);
+  expect(parsed.chapters).toEqual(parseHighTexV2(archive(base())).chapters);
+  expect(parseHighTex(archive(base()))).toEqual(parseHighTexV2(archive(base())));
+
+  code(() => parseHighTexV2(zip(v3)), "unsupported_version");
+  code(() => parseHighTex(zip({ ...v3, version: 2 })), "unsupported_version");
+  code(() => parseHighTex(zip({ ...v3, document: manifest.document })), "invalid_manifest");
+  code(() => parseHighTex(zip({ ...v3, document: { ...v3.document, category: "0" } })), "invalid_manifest");
+  code(() => parseHighTex(zip({
+    ...v3, document: { ...v3.document, categoryFormat: { ...revision, digest: "abc" } },
+  })), "invalid_manifest");
 });

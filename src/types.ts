@@ -43,6 +43,20 @@ export interface ManifestV2 {
   };
   profile?: AuthorProfile;
 }
+export interface CategoryFormatRevision {
+  resourceVersion: string;
+  digest: string;
+}
+export interface ManifestV3 extends Omit<ManifestV2, "schema_version" | "version" | "document"> {
+  schema_version: 3;
+  version?: 3;
+  document: ManifestV2["document"] & {
+    category: string;
+    categoryFormat: CategoryFormatRevision;
+  };
+}
+export type HighTexManifest = ManifestV2 | ManifestV3;
+
 export interface BinaryAsset {
   bytes: Uint8Array;
   mime: "image/webp";
@@ -67,6 +81,10 @@ export interface ImportedHighTexV2 {
   profile?: AuthorProfile;
   profilePicture?: BinaryAsset;
 }
+export interface ImportedHighTex extends Omit<ImportedHighTexV2, "manifest"> {
+  manifest: HighTexManifest;
+}
+
 export interface ImportValidationOptions {
   maxArchiveBytes?: number;
   maxUncompressedBytes?: number;
